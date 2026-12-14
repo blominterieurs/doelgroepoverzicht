@@ -738,6 +738,11 @@ button.tile:hover{border-color:var(--ink)}
 @media (max-width:640px){.region .regmaps{grid-template-columns:1fr}}
 
 /* v8 voortgang */
+.filters.sel{align-items:center;gap:6px;margin-bottom:8px}
+.selchk{display:inline-flex;align-items:center;gap:6px;font-size:13px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 10px;cursor:pointer}
+.selchk input{margin:0;accent-color:var(--ink)}.selchk small{opacity:.6;font-size:11px}.selchk.off{background:var(--bg);color:var(--muted)}
+.sellink{font:inherit;font-size:13px;background:none;border:0;padding:5px 4px;text-decoration:underline;cursor:pointer;color:var(--fg)}
+.selmsg{color:#B3261E}
 .filters.people{align-items:center;gap:6px;margin-top:4px}.filters.people .name{padding:5px 10px;font-size:13px}.filters.people .name small{opacity:.6;margin-left:4px;font-size:11px}.filters.people .name[disabled]{opacity:.45;cursor:not-allowed}
 .p4 .phead .pintro{justify-content:flex-start;gap:10px;padding-top:0}.p4 .phead .plead{font-size:25px;line-height:1.22;margin-top:-6px}.p4 .phead .psum{font-size:13px;line-height:1.55;-webkit-line-clamp:5}.p4 .phead .pfacts{align-content:start;height:100%}
 .pd span{flex-direction:column;gap:3px!important;font-size:11px!important}
@@ -1083,6 +1088,7 @@ button.tile:hover{border-color:var(--ink)}
       <div class="filters" id="dash-labels"></div>
       <div class="filters side" id="dash-side"></div>
       <div class="filters" id="dash-who"></div>
+      <div class="filters sel" id="dash-sel"></div>
       <div class="filters people" id="dash-people"></div>
       <p class="note" id="dash-mine" hidden>Deze posters tonen alleen jouw eigen antwoorden. De beheerders zien het totaalbeeld van alle collega's.</p>
     </div>
@@ -1341,7 +1347,7 @@ function segTabs(box,cur,pickFn,opts){opts=opts||{};
     const add=opts.edit&&CAN_SEG?el("button",{class:"segadd",type:"button",title:"Segment toevoegen aan "+g.name,"aria-label":"Segment toevoegen aan "+g.name,onclick:()=>{segForm=g.id;segEdit=null;segDel=false;renderSegPanel();const i=$("#seg-name");if(i)i.focus();}},el("b",{},"+")," Segment"):null;
     if(segs.length===1&&!add)box.append(mk(segs[0]));
     else box.append(el("span",{class:"seggrp"+(segs.length===1?" single":"")},segs.length>1?el("b",{class:"seggn"},g.name):null,...segs.map(mk),add));});}
-async function saveSegments(list){if(!db)return false;try{await db.doc("config/segments").set({list,updatedAt:Date.now()});return true;}catch(e){console.error("segmenten",e);const m=$("#seg-msg");if(m)m.textContent="Opslaan lukte niet. Probeer het opnieuw.";return false;}}
+async function saveSegments(list){if(!db)return false;try{await db.doc("config/segments").set({list,poster:posterSel,updatedAt:Date.now()});return true;}catch(e){console.error("segmenten",e);const m=$("#seg-msg");if(m)m.textContent="Opslaan lukte niet. Probeer het opnieuw.";return false;}}
 function renderSegPanel(){const box=$("#segpanel");if(!box)return;box.textContent="";
   if(!CAN_SEG)return;
   const msg=el("span",{class:"note",id:"seg-msg"});
@@ -1452,8 +1458,8 @@ function renderNames(){
     if(me&&!$("#names").dataset.change){if(sub)sub.textContent="Je antwoorden zijn alleen voor jou en de beheerders zichtbaar.";
       box.append(el("span",{class:"whoami"},"Je vult in als ",el("b",{},me)));if(!window.BLOM_STANDALONE)box.append(el("button",{class:"linkbtn",type:"button",onclick:()=>{$("#names").dataset.change="1";renderNames();}},"Niet jij? Kies je naam"));return;}
     if(sub)sub.textContent="Kies je naam. Daarna zie alleen jij (en de beheerders) jouw antwoorden.";
-    names.filter(n=>!isTest(n)).forEach(n=>box.append(el("button",{class:"name",type:"button","aria-pressed":me===n?"true":"false",onclick:()=>{delete $("#names").dataset.change;pick(n,MYID);}},n)));return;}
-  if(sub)sub.textContent="Als beheerder zie je iedereen. Klik je eigen naam om zelf in te vullen, of een collega of testpersoon om diens antwoorden te bekijken.";
+    names.forEach(n=>box.append(el("button",{class:"name",type:"button","aria-pressed":me===n?"true":"false",onclick:()=>{delete $("#names").dataset.change;pick(n,MYID);}},n)));return;}
+  if(sub)sub.textContent="Als beheerder zie je iedereen. Klik je eigen naam om zelf in te vullen, of een collega om diens antwoorden te bekijken.";
   if(!names.length){box.append(el("span",{class:"note"},db?"Nog geen namen. Voeg hieronder de eerste naam toe.":"Namen laden…"));return;}
   names.forEach(n=>{
     const r=respOf(n);const st=r?(r.submitted||answeredCount(r.answers||{})>=TOTAL?"done":"draft"):"";
@@ -1473,8 +1479,7 @@ $("#addname").addEventListener("submit",async e=>{
 function pick(n,forceId){
   let id=forceId||respIdOf(n);
   if(!id){
-    if(isTest(n))id=slug(n);
-    else if(isAdmin()&&MYID&&!myClaim()&&profMatch(n))id=MYID;
+    if(isAdmin()&&MYID&&!myClaim()&&profMatch(n))id=MYID;
     else{const t=$("#toast");t.hidden=false;t.textContent=`${n} heeft nog niets ingevuld. ${n} vult zelf in via het eigen account.`;
       if(isAdmin()&&MYID&&!myClaim())t.append(" Ben jij dit zelf? ",el("button",{class:"btn small",type:"button",onclick:()=>pick(n,MYID)},`Ja, ik ben ${n}`));return;}
   }
@@ -2105,8 +2110,16 @@ function curveChart(team,model,col){
 // ---------- A3-dashboard ----------
 const QM=Object.fromEntries(Q.map(q=>[q.id,q]));
 let dashDiv="care", dashWho="all";
-const isTest=n=>/^QQQ\b/i.test(n||"");
-function dashRs(){return Object.values(responses).filter(r=>r.answers&&answeredCount(r.answers)>0&&(dashWho==="all"||(dashWho.startsWith("p:")?r.name===dashWho.slice(2):(dashWho==="test")===isTest(r.name))));}
+// Per label: namen van wie de antwoorden niet meetellen op de poster. Bewaard bij de segmenten (config/segments, veld poster).
+let posterSel={},POSTERJSON="{}";
+const selOff=id=>Array.isArray(posterSel[id])?posterSel[id]:[];
+const labAnswered=(id,r)=>Q.filter(q=>q.sec===id&&isAnswered(q,r.answers[q.id],r.answers)).length;
+async function savePosterSel(){if(!db)return;const m=$("#dash-sel-msg");
+  try{await db.doc("config/segments").set({list:JSON.parse(SEGJSON||"[]"),poster:posterSel,updatedAt:Date.now()});POSTERJSON=JSON.stringify(posterSel);if(m)m.textContent="";}
+  catch(e){console.error("posterkeuze",e);const m2=$("#dash-sel-msg");if(m2)m2.textContent="De keuze is niet opgeslagen. Probeer het opnieuw.";}}
+function setPosterSel(id,off){if(off.length)posterSel[id]=off;else delete posterSel[id];renderDash();savePosterSel();}
+function dashRs(lab){const off=lab&&isAdmin()&&!dashWho.startsWith("p:")?selOff(lab):[];
+  return Object.values(responses).filter(r=>r.answers&&answeredCount(r.answers)>0&&(!dashWho.startsWith("p:")||r.name===dashWho.slice(2))&&!off.includes(r.name));}
 // (accessors in poster block)
 function modeOf(q,vals,opts){const c={};vals.forEach(v=>c[v]=(c[v]||0)+1);const e=Object.entries(c).sort((a,b)=>b[1]-a[1]||opts.indexOf(a[0])-opts.indexOf(b[0]));return e.length?e[0][0]:"–";}
 function consOf(ids,rs){const cs=ids.map(id=>consensus(QM[id],rs).c).filter(c=>c!=null);return cs.length?sum(cs)/cs.length:null;}
@@ -2168,14 +2181,28 @@ function renderDash(){
   labs.append(el("button",{class:"name divbtn",type:"button","aria-pressed":dashDiv==="all"?"true":"false",onclick:()=>{dashDiv="all";renderDash();}},el("i",{class:"sw",style:"background:conic-gradient("+DIVS.map((d,k)=>d.color+" "+(k*20)+"% "+((k+1)*20)+"%").join(",")+")"}),"Alle labels"));
   labs.append(el("button",{class:"name divbtn",type:"button","aria-pressed":dashDiv==="season"?"true":"false",onclick:()=>{dashDiv="season";renderDash();}},el("i",{class:"sw",style:"background:conic-gradient("+DIVS.map((d,k)=>d.color+" "+(k*20)+"% "+((k+1)*20)+"%").join(",")+")"}),"Seizoenen alle labels"));
   $("#a3-one").textContent=dashDiv==="all"||dashDiv==="season"?"Download deze overzichtsposter (A3-PDF)":"Download deze poster, voor- en achterkant (A3-PDF)";
-  const all=Object.values(responses).filter(r=>r.answers&&answeredCount(r.answers)>0);const nt=all.filter(r=>isTest(r.name)).length;
-  const who=$("#dash-who");who.textContent="";who.hidden=!isAdmin();const ppb=$("#dash-people");if(ppb)ppb.hidden=!isAdmin();
+  const all=Object.values(responses).filter(r=>r.answers&&answeredCount(r.answers)>0);
+  const who=$("#dash-who");who.textContent="";who.hidden=true;const ppb=$("#dash-people");if(ppb){ppb.textContent="";ppb.hidden=true;}dashWho="all";
   const dn=$("#dash-mine");if(dn)dn.hidden=isAdmin();if(!isAdmin())dashWho="all";
-  [["all",`Iedereen (${all.length})`],["real",`Alleen medewerkers (${all.length-nt})`],["test",`Alleen testpersonen (${nt})`]].forEach(([k,l])=>who.append(el("button",{class:"name",type:"button","aria-pressed":dashWho==="all"&&k==="all"||dashWho===k?"true":"false",onclick:()=>{dashWho=k;renderDash();}},l)));
-  const pp=$("#dash-people");if(pp){pp.textContent="";pp.append(el("span",{class:"note"},"Of bekijk de poster van één persoon:"));
-    names.forEach(n=>{const r=respOf(n);const c=r&&r.answers?answeredCount(r.answers):0;pp.append(el("button",{class:"name small"+(c?"":" empty"),type:"button","aria-pressed":dashWho==="p:"+n?"true":"false",disabled:c?null:"",title:c?`${c} van ${TOTAL} vragen beantwoord`:"Nog niets ingevuld",onclick:()=>{dashWho="p:"+n;renderDash();}},n,el("small",{},c?` ${Math.round(c/TOTAL*100)}%`:" –")));});}
+  const isLab=DIVS.some(d=>d.id===dashDiv);
+  const sel=$("#dash-sel");if(sel){sel.textContent="";sel.hidden=!isAdmin()||dashWho.startsWith("p:");
+    if(!sel.hidden&&isLab){const d=DIVS.find(x=>x.id===dashDiv);const off=selOff(d.id);
+      const grp=all;
+      const inOrder=names.map(n=>grp.find(r=>r.name===n)).filter(Boolean).concat(grp.filter(r=>!names.includes(r.name)));
+      const met=inOrder.filter(r=>labAnswered(d.id,r)>0);const nq=Q.filter(q=>q.sec===d.id).length;
+      sel.append(el("span",{class:"note"},`Antwoorden meenemen op de poster van ${d.short}:`));
+      if(!met.length)sel.append(el("span",{class:"note"},"nog niemand heeft dit label ingevuld."));
+      met.forEach(r=>{const on=!off.includes(r.name);const cb=el("input",{type:"checkbox"});cb.checked=on;
+        cb.onchange=()=>setPosterSel(d.id,cb.checked?off.filter(n=>n!==r.name):off.concat(r.name));
+        sel.append(el("label",{class:"selchk"+(on?"":" off"),title:`${labAnswered(d.id,r)} van ${nq} vragen van ${d.short} beantwoord`},cb,r.name,el("small",{},` ${labAnswered(d.id,r)}/${nq}`)));});
+      if(met.length>1){const nOff=met.filter(r=>off.includes(r.name)).length;
+        if(nOff)sel.append(el("button",{class:"sellink",type:"button",onclick:()=>setPosterSel(d.id,[])},"Iedereen aan"));
+        if(nOff<met.length)sel.append(el("button",{class:"sellink",type:"button",onclick:()=>setPosterSel(d.id,off.concat(met.map(r=>r.name).filter(n=>!off.includes(n))))},"Iedereen uit"));}
+      sel.append(el("span",{class:"note selmsg",id:"dash-sel-msg",role:"alert"}));}
+    else if(!sel.hidden){const n=DIVS.filter(d=>selOff(d.id).length).length;
+      sel.append(el("span",{class:"note"},n?`Op deze poster geldt per label de keuze die je bij dat label hebt gemaakt (bij ${n} ${n===1?"label is":"labels zijn"} antwoorden uitgevinkt).`:"Op deze poster tellen bij elk label alle antwoorden mee. Uitvinken doe je per label."));}}
   const host=$("#dash");host.textContent="";
-  const isLab=DIVS.some(d=>d.id===dashDiv);const node=buildA3(dashDiv+(isLab&&dashSide==="back"?"|back":""));host.style.height="";
+  const node=buildA3(dashDiv+(isLab&&dashSide==="back"?"|back":""));host.style.height="";
   const sd=$("#dash-side");sd.textContent="";if(isLab)[["front","Voorkant: wie is onze klant?"],["back","Achterkant: markt en concurrentie"]].forEach(([k,l])=>sd.append(el("button",{class:"name",type:"button","aria-pressed":dashSide===k?"true":"false",onclick:()=>{dashSide=k;renderDash();}},l)));
   if(node.classList.contains("empty4")){const bx=node.querySelector(".emptybox");host.append(el("div",{class:"panel dempty"},ic("doc","#999",28),el("b",{},bx.querySelector("b").textContent),el("p",{class:"note"},bx.querySelector("p").textContent)));$("#a3-one").disabled=true;}
   else{host.append(node);$("#a3-one").disabled=false;fitA3();}
@@ -2296,8 +2323,8 @@ function buildA3(divId){
   if(divId==="season")return buildA3Season();
   if(divId.endsWith("|back"))return buildA3Back(divId.slice(0,-5));
   const d=DIVS.find(x=>x.id===divId);const C=COLHEX[d.id],C2=COLDARK[d.id];const S=d.short;const [nm,sub]=splitName(S);
-  const D=labelData(d,dashRs());const CDF=D.n?compData(d,D.rs):{ex:[]};
-  if(!D.n)return emptyPoster("Nog niets ingevuld voor "+S,dashWho==="real"?"Er zijn nog geen antwoorden van medewerkers voor dit label. Zodra iemand de eerste vragen invult, verschijnt hier de poster.":"Er zijn nog geen antwoorden voor dit label. Zodra iemand de eerste vragen invult, verschijnt hier de poster.");
+  const D=labelData(d,dashRs(d.id));const CDF=D.n?compData(d,D.rs):{ex:[]};
+  if(!D.n)return emptyPoster("Nog niets ingevuld voor "+S,dashRs().length>dashRs(d.id).length?"Voor dit label zijn alle antwoorden uitgevinkt. Vink hierboven minstens één persoon aan om de poster te zien.":"Er zijn nog geen antwoorden voor dit label. Zodra iemand de eerste vragen invult, verschijnt hier de poster.");
   const a3=el("div",{class:"a3 poster p4",style:`--c:${C};--c2:${C2}`});
   const t0=a=>(a&&a[0]||{}).o;
   const projT=D.budget&&D.budget.find(t=>/project/i.test(t.lab));
@@ -2349,7 +2376,7 @@ function buildA3(divId){
   return a3;
 }
 function buildA3All(){
-  const rs=dashRs();const Ds=DIVS.map(d=>labelData(d,rs));
+  const Ds=DIVS.map(d=>labelData(d,dashRs(d.id)));
   if(!Ds.some(D=>D.n))return emptyPoster("Nog niets ingevuld","Zodra collega's de enquête invullen, verschijnt hier het overzicht van alle labels.");
   const a3=el("div",{class:"a3 poster all"});
   const t0=a=>(a&&a[0]||{}).o||"–";const two=a=>(a||[]).slice(0,2).map(x=>x.o).join(" · ")||"–";
@@ -2408,7 +2435,7 @@ function stackedArea(series,W,H){
   svg+=`</g></svg>`;return {node:svgFrom(svg),best:best.slice().sort((a,b)=>a-b),low:order.slice(-2).sort((a,b)=>a-b)};
 }
 function buildA3Season(){
-  const rs=dashRs();const Ds=DIVS.map(d=>labelData(d,rs));
+  const Ds=DIVS.map(d=>labelData(d,dashRs(d.id)));
   if(!Ds.some(D=>D.n))return emptyPoster("Nog niets ingevuld","Zodra collega's de enquête invullen, verschijnt hier het seizoensoverzicht van alle labels.");
   const a3=el("div",{class:"a3 poster all season"});
   const mk=(key,title,sub,ic1)=>{
@@ -2488,7 +2515,7 @@ function posMap(cd,C,C2,W,H){
 }
 function buildA3Back(divId){
   const d=DIVS.find(x=>x.id===divId);const C=COLHEX[d.id],C2=COLDARK[d.id];const S=d.short;const [nm,sub]=splitName(S);
-  const rs=dashRs();const D=labelData(d,rs);
+  const rs=dashRs(d.id);const D=labelData(d,rs);
   if(!D.n)return emptyPoster("Nog niets ingevuld voor "+S,"Er zijn nog geen antwoorden voor dit label. Zodra iemand de eerste vragen invult, verschijnt hier de achterkant van de poster.");
   const cd=compData(d,D.rs);const t0=a=>(a&&a[0]||{}).o;
   const threats=Object.entries(cd.pos).filter(([t,o])=>o.y>=0).map(([t,o])=>({t,o,f:(cd.conc.find(x=>x.o===t)||{a:0}).a})).sort((a,b)=>(b.o.y-b.o.x)-(a.o.y-a.o.x)||b.f-a.f);
@@ -2563,7 +2590,10 @@ function start(){
     if(!db){ROLE="none";renderNames();applyRole();return;}
     let adm=false;try{MYID=u?await u.id():null;adm=u?await u.canEdit():false;const pr=u?await u.me():null;MYPROFILE=pr&&pr.name||"";}catch(e){}
     ROLE=adm?"admin":(MYID?"invuller":"none");CAN_SEG=adm;applyRole();renderNames();
-    db.doc("config/segments").onSnapshot(s=>{const v=s.exists?s.data():null;const list=v&&Array.isArray(v.list)?v.list:[];const j=JSON.stringify(list);if(j===SEGJSON)return;SEGJSON=j;applySegments(list);refreshAll();},()=>{});
+    db.doc("config/segments").onSnapshot(s=>{const v=s.exists?s.data():null;const list=v&&Array.isArray(v.list)?v.list:[];const j=JSON.stringify(list);
+      const pj=JSON.stringify(v&&v.poster&&typeof v.poster==="object"&&!Array.isArray(v.poster)?v.poster:{});
+      if(pj!==POSTERJSON){POSTERJSON=pj;posterSel=JSON.parse(pj);if(j===SEGJSON&&!$("#view-dash").hidden)renderDash();}
+      if(j===SEGJSON)return;SEGJSON=j;applySegments(list);refreshAll();},()=>{});
     db.doc("config/respondents").onSnapshot(s=>{const v=s.exists?s.data():null;names=v&&Array.isArray(v.names)?[...v.names]:[];autoPick();renderNames();if(!$("#view-res").hidden)renderResults();},()=>{});
     const onResp=next=>{responses=next;respLoaded=true;autoPick();renderNames();if(!$("#view-res").hidden)renderResults();if(!$("#view-dash").hidden)renderDash();};
     if(ROLE==="admin")db.collection(COLL).onSnapshot(s=>{const next={};s.docs.forEach(x=>{next[x.id]=x.data();});onResp(next);},()=>{});
@@ -2573,7 +2603,7 @@ function start(){
 let autoDone=false,respLoaded=false;
 function autoPick(){if(!respLoaded||autoDone||me||ROLE==="loading"||ROLE==="none"||!MYID)return;
   const claim=myClaim();if(claim){autoDone=true;pick(claim,MYID);return;}
-  if(names.length&&MYPROFILE){const m=names.find(n=>!isTest(n)&&profMatch(n)&&!(isAdmin()&&respIdOf(n)));if(m){autoDone=true;pick(m,MYID);}}}
+  if(names.length&&MYPROFILE){const m=names.find(n=>profMatch(n)&&!(isAdmin()&&respIdOf(n)));if(m){autoDone=true;pick(m,MYID);}}}
 function applyRole(){const tr=$("#tab-res");if(tr)tr.hidden=ROLE!=="admin";if(ROLE!=="admin"&&!$("#view-res").hidden){const tf=$("#tab-form");if(tf)tf.click();}}
 start();
 })();
