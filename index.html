@@ -1023,6 +1023,33 @@ button.tile:hover{border-color:var(--ink)}
   #dash{position:fixed;left:0;top:0;width:1587px!important;height:1123px!important;box-shadow:none;border-radius:0}
   .a3{transform:none!important}
 }
+/* Voortgang (alleen beheerders) */
+.vg-wrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.vg-in{min-width:calc(436px + var(--vgn,6)*var(--vgw,62px))}
+.vg-head,.vg-row{display:grid;grid-template-columns:minmax(90px,118px) 124px minmax(64px,1fr) calc(var(--vgn,6)*var(--vgw,62px) - 4px) 84px;gap:12px;padding:9px 16px;border-bottom:1px solid var(--line)}
+.vg-head{align-items:end;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;padding-top:10px;padding-bottom:10px}
+.vg-row{align-items:center;font-size:14px}
+.vg-row:last-child{border-bottom:0}
+.vg-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vg-st{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);white-space:nowrap}
+.vg-tot{display:flex;align-items:center;gap:8px}
+.vg-bar{flex:1;height:8px;border-radius:999px;background:var(--bg);overflow:hidden}
+.vg-bar i{display:block;height:100%;background:var(--ink);border-radius:999px}
+.vg-bar.done i{background:var(--ok)}
+.vg-num{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.vg-labs,.vg-labhead{display:grid;grid-template-columns:repeat(var(--vgn,6),minmax(0,1fr));gap:4px}
+.vg-labhead{text-transform:none;letter-spacing:0;font-size:10.5px;line-height:1.2;text-align:center;align-items:end}
+.vg-labhead span{min-width:0;overflow-wrap:anywhere}
+@media (max-width:560px){.tabs:has(#tab-vg:not([hidden])) button{padding:8px 10px;font-size:13px}}
+.vg-lab{height:36px;border-radius:5px;background:#EEF0F0;color:#2E2E2E;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
+.vg-lab i{position:absolute;left:0;top:0;bottom:0}
+.vg-lab span,.vg-lab small{position:relative}
+.vg-lab small{font-size:10px;font-weight:500;opacity:.75}
+.vg-lab.leeg{color:#6B6E70;font-weight:500}
+.vg-when{font-size:12px;color:var(--muted);text-align:right;white-space:nowrap}
+.vg-key{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:14px 0 0}
+.vg-key span{display:inline-flex;align-items:center;gap:6px}
+.vg-key i{width:10px;height:10px;border-radius:3px}
 </style>
 
 <div class="wrap">
@@ -1034,6 +1061,7 @@ button.tile:hover{border-color:var(--ink)}
     <nav class="tabs" role="tablist">
       <button id="tab-form" role="tab" aria-selected="true">Enquête</button>
       <button id="tab-res" role="tab" aria-selected="false">Consensus</button>
+      <button id="tab-vg" role="tab" aria-selected="false" hidden>Voortgang</button>
       <button id="tab-dash" role="tab" aria-selected="false">Dashboards</button>
     </nav>
   </header>
@@ -1096,6 +1124,14 @@ button.tile:hover{border-color:var(--ink)}
     <div id="dash"></div>
   </section>
 
+
+  <section id="view-vg" hidden>
+    <p class="intro">Hier zie je per persoon hoe ver het invullen is: in totaal en per label. Zo weet je wie je nog even kunt aansporen. De cijfers lopen live mee met de antwoorden.</p>
+    <div class="kpis" id="vg-kpis"></div>
+    <div class="filters" id="vg-filters"></div>
+    <div class="vg-wrap"><div class="vg-in" id="vg-list"></div></div>
+    <div class="vg-key" id="vg-key"></div>
+  </section>
 
   <section id="view-res" hidden>
     <p class="intro">Per vraag zie je hoe de antwoorden verdeeld zijn en hoe eensgezind we zijn. Eensgezindheid is geen doel op zich, maar maakt het doelgroepbeeld wel betrouwbaarder. Begin bij de vragen met de laagste consensus: daar is het beeld nog het minst zeker. Alle antwoorden tellen direct mee.</p>
@@ -1378,7 +1414,7 @@ function renderSegPanel(){const box=$("#segpanel");if(!box)return;box.textConten
         el("button",{class:"btn ghost small",type:"button",onclick:()=>{segDel=false;renderSegPanel();}},"Nee")):
       el("button",{class:"btn ghost small",type:"button",onclick:()=>{segDel=true;renderSegPanel();}},"Segment verwijderen"),msg));}
 }
-function refreshAll(){if(me)buildSurvey();else{renderFormLabels();renderSegPanel();}renderNames();if(!$("#view-res").hidden)renderResults();if(!$("#view-dash").hidden)renderDash();}
+function refreshAll(){if(me)buildSurvey();else{renderFormLabels();renderSegPanel();}renderNames();if(!$("#view-res").hidden)renderResults();if(!$("#view-vg").hidden)renderVoortgang();if(!$("#view-dash").hidden)renderDash();}
 
 // Helpers
 const $ = s=>document.querySelector(s);
@@ -1423,8 +1459,8 @@ function myClaim(){const r=MYID&&responses[MYID];return r&&r.name?r.name:null;}
 let db=null, names=[], responses={}, me=null, answers={}, notes={}, anders={}, submitted=false, saveTimer=null, saving=false, pendingSave=false, resFilter="all";
 
 // Tabs
-function showTab(t){["form","res","dash"].forEach(k=>{$("#tab-"+k).setAttribute("aria-selected",t===k);$("#view-"+k).hidden=t!==k;});if(t==="res")renderResults();if(t==="dash")renderDash();}
-$("#tab-form").onclick=()=>showTab("form");$("#tab-res").onclick=()=>showTab("res");$("#tab-dash").onclick=()=>showTab("dash");
+function showTab(t){if(t==="vg"&&!isAdmin())t="form";["form","res","vg","dash"].forEach(k=>{$("#tab-"+k).setAttribute("aria-selected",t===k);$("#view-"+k).hidden=t!==k;});if(t==="res")renderResults();if(t==="vg")renderVoortgang();if(t==="dash")renderDash();}
+$("#tab-form").onclick=()=>showTab("form");$("#tab-res").onclick=()=>showTab("res");$("#tab-dash").onclick=()=>showTab("dash");$("#tab-vg").onclick=()=>showTab("vg");
 if(location.hash==="#dashboards")setTimeout(()=>showTab("dash"),0);
 if(location.hash==="#uitkomsten"||location.hash==="#consensus")showTab("res");
 const CUP_COL=["#D4A72C","#A9B0B6","#B87333"],CUP_NAME=["Gouden beker","Zilveren beker","Bronzen beker"];
@@ -2594,8 +2630,8 @@ function start(){
       const pj=JSON.stringify(v&&v.poster&&typeof v.poster==="object"&&!Array.isArray(v.poster)?v.poster:{});
       if(pj!==POSTERJSON){POSTERJSON=pj;posterSel=JSON.parse(pj);if(j===SEGJSON&&!$("#view-dash").hidden)renderDash();}
       if(j===SEGJSON)return;SEGJSON=j;applySegments(list);refreshAll();},()=>{});
-    db.doc("config/respondents").onSnapshot(s=>{const v=s.exists?s.data():null;names=v&&Array.isArray(v.names)?[...v.names]:[];autoPick();renderNames();if(!$("#view-res").hidden)renderResults();},()=>{});
-    const onResp=next=>{responses=next;respLoaded=true;autoPick();renderNames();if(!$("#view-res").hidden)renderResults();if(!$("#view-dash").hidden)renderDash();};
+    db.doc("config/respondents").onSnapshot(s=>{const v=s.exists?s.data():null;names=v&&Array.isArray(v.names)?[...v.names]:[];autoPick();renderNames();if(!$("#view-res").hidden)renderResults();if(!$("#view-vg").hidden)renderVoortgang();},()=>{});
+    const onResp=next=>{responses=next;respLoaded=true;autoPick();renderNames();if(!$("#view-res").hidden)renderResults();if(!$("#view-vg").hidden)renderVoortgang();if(!$("#view-dash").hidden)renderDash();};
     if(ROLE==="admin")db.collection(COLL).onSnapshot(s=>{const next={};s.docs.forEach(x=>{next[x.id]=x.data();});onResp(next);},()=>{});
     else if(ROLE==="invuller")db.doc(COLL+"/"+MYID).onSnapshot(s=>{onResp(s.exists?{[MYID]:s.data()}:{});},()=>{});
   });
@@ -2604,7 +2640,38 @@ let autoDone=false,respLoaded=false;
 function autoPick(){if(!respLoaded||autoDone||me||ROLE==="loading"||ROLE==="none"||!MYID)return;
   const claim=myClaim();if(claim){autoDone=true;pick(claim,MYID);return;}
   if(names.length&&MYPROFILE){const m=names.find(n=>profMatch(n)&&!(isAdmin()&&respIdOf(n)));if(m){autoDone=true;pick(m,MYID);}}}
-function applyRole(){const tr=$("#tab-res");if(tr)tr.hidden=ROLE!=="admin";if(ROLE!=="admin"&&!$("#view-res").hidden){const tf=$("#tab-form");if(tf)tf.click();}}
+function applyRole(){const tr=$("#tab-res");if(tr)tr.hidden=ROLE!=="admin";const tv=$("#tab-vg");if(tv)tv.hidden=ROLE!=="admin";if(ROLE!=="admin"&&(!$("#view-res").hidden||!$("#view-vg").hidden)){const tf=$("#tab-form");if(tf)tf.click();}
+  if(ROLE==="admin"&&location.hash==="#voortgang"&&!applyRole.vg){applyRole.vg=true;showTab("vg");}}
+// Voortgang per persoon (alleen beheerders; leest alleen, bewaart niets)
+let vgFilter="all";
+function renderVoortgang(){
+  if(!isAdmin())return;
+  const secs=SECTIONS.map(x=>({x,qs:Q.filter(q=>q.sec===x.id)})).filter(s=>s.qs.length);
+  const kort=x=>x.short.replace(/\s*\(.*\)\s*$/,"");
+  const rows=names.map(n=>{const r=respOf(n),a=r&&r.answers||{};
+    const per=secs.map(s=>s.qs.filter(q=>isAnswered(q,a[q.id],a)).length);const c=per.reduce((p,v)=>p+v,0);
+    return {n,r,per,c,st:r?(r.submitted||c>=TOTAL?"done":"draft"):"none"};});
+  const cnt=k=>rows.filter(r=>r.st===k).length;
+  const k=$("#vg-kpis");k.textContent="";
+  [["Compleet","done",cnt("done")],["Bezig","draft",cnt("draft")],["Nog niet gestart","",cnt("none")]].forEach(([l,d,v])=>k.append(el("div",{class:"kpi"},el("div",{class:"l"},el("i",{class:"dot "+d}),l),el("div",{class:"v"},String(v)))));
+  const all=rows.length*TOTAL;
+  k.append(el("div",{class:"kpi"},el("div",{class:"l"},"Totaal ingevuld"),el("div",{class:"v"},all?Math.round(rows.reduce((p,r)=>p+r.c,0)/all*100)+"%":"—")));
+  const f=$("#vg-filters");f.textContent="";
+  [["all","Alle"],["none","Nog niet gestart"],["draft","Bezig"],["done","Compleet"],["minst","Minst ver eerst"]].forEach(([id,l])=>f.append(el("button",{class:"name",type:"button","aria-pressed":vgFilter===id?"true":"false",onclick:()=>{vgFilter=id;renderVoortgang();}},l)));
+  let list=rows;if(vgFilter==="minst")list=[...rows].sort((a,b)=>a.c-b.c);else if(vgFilter!=="all")list=rows.filter(r=>r.st===vgFilter);
+  const box=$("#vg-list");box.textContent="";box.style.setProperty("--vgn",String(Math.max(1,secs.length)));box.style.setProperty("--vgw",secs.length<=6?"62px":secs.length===7?"56px":"50px");
+  box.append(el("div",{class:"vg-head"},el("span",{},"Naam"),el("span",{},"Status"),el("span",{},"Totaal"),
+    el("span",{class:"vg-labhead"},...secs.map(s=>el("span",{},kort(s.x)))),el("span",{style:"text-align:right"},"Bijgewerkt")));
+  if(!list.length)box.append(el("div",{class:"vg-row"},el("span",{class:"note",style:"grid-column:1/-1"},names.length?"Niemand met deze status.":"Nog geen namen.")));
+  list.forEach(r=>{const p=TOTAL?r.c/TOTAL:0;
+    box.append(el("div",{class:"vg-row"},el("span",{class:"vg-name"},r.n),
+      el("span",{class:"vg-st"},el("i",{class:"dot "+(r.st==="none"?"":r.st)}),r.st==="done"?"Compleet":r.st==="draft"?"Bezig":"Nog niet gestart"),
+      el("span",{class:"vg-tot"},el("span",{class:"vg-bar"+(r.st==="done"?" done":"")},el("i",{style:`width:${p*100}%`})),el("span",{class:"vg-num"},Math.round(p*100)+"%")),
+      el("span",{class:"vg-labs"},...secs.map((s,i)=>{const v=r.per[i],t=s.qs.length;
+        return el("span",{class:"vg-lab"+(v?"":" leeg"),"aria-label":`${s.x.short}: ${v} van ${t} beantwoord`},el("i",{style:`width:${v/t*100}%;background:${COLDARK[s.x.id]}`}),el("span",{},v+"/"+t),el("small",{},Math.round(v/t*100)+"%"));})),
+      el("span",{class:"vg-when"},r.r&&r.r.updatedAt?new Date(r.r.updatedAt).toLocaleString("nl-NL",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"—")));});
+  const key=$("#vg-key");key.textContent="";secs.forEach(s=>key.append(el("span",{},el("i",{style:`background:${COLDARK[s.x.id]}`}),s.x.short)));
+}
 start();
 })();
 </script>
