@@ -1046,6 +1046,10 @@ button.tile:hover{border-color:var(--ink)}
 .vg-lab span,.vg-lab small{position:relative}
 .vg-lab small{font-size:10px;font-weight:500;opacity:.75}
 .vg-lab.leeg{color:#6B6E70;font-weight:500}
+.vg-row.vrij>*{opacity:.55}
+.vg-vrij{grid-column:3/5;font-size:13px;color:var(--muted)}
+.dot.vrij{background:transparent;box-shadow:inset 0 0 0 1.5px var(--muted)}
+.vg-lab.nvt{background:transparent;box-shadow:inset 0 0 0 1px var(--line);color:var(--muted);font-size:10px}
 .vg-when{font-size:12px;color:var(--muted);text-align:right;white-space:nowrap}
 .vg-key{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:14px 0 0}
 .vg-key span{display:inline-flex;align-items:center;gap:6px}
@@ -2644,30 +2648,41 @@ function applyRole(){const tr=$("#tab-res");if(tr)tr.hidden=ROLE!=="admin";const
   if(ROLE==="admin"&&location.hash==="#voortgang"&&!applyRole.vg){applyRole.vg=true;showTab("vg");}}
 // Voortgang per persoon (alleen beheerders; leest alleen, bewaart niets)
 let vgFilter="all";
+// Wie niet hoeft in te vullen (op voornaam): gemarkeerd in het overzicht en buiten de tellingen. Aan de antwoorden verandert niets.
+const VG_VRIJ={natasha:"Uit dienst",remy:"Alleen beheerder"};
+// Wie alleen bepaalde labels hoeft in te vullen (op voornaam): alleen die labels tellen mee voor status en percentage.
+const VG_ALLEEN={ilse:["care"],johan:["care"]};
+const vgAlleen=n=>VG_ALLEEN[String(n).trim().toLowerCase().split(/\s+/)[0]]||null;
+const vgVrij=n=>VG_VRIJ[String(n).trim().toLowerCase().split(/\s+/)[0]]||"";
 function renderVoortgang(){
   if(!isAdmin())return;
   const secs=SECTIONS.map(x=>({x,qs:Q.filter(q=>q.sec===x.id)})).filter(s=>s.qs.length);
   const kort=x=>x.short.replace(/\s*\(.*\)\s*$/,"");
   const rows=names.map(n=>{const r=respOf(n),a=r&&r.answers||{};
-    const per=secs.map(s=>s.qs.filter(q=>isAnswered(q,a[q.id],a)).length);const c=per.reduce((p,v)=>p+v,0);
-    return {n,r,per,c,st:r?(r.submitted||c>=TOTAL?"done":"draft"):"none"};});
+    const per=secs.map(s=>s.qs.filter(q=>isAnswered(q,a[q.id],a)).length);
+    const al=vgAlleen(n),telt=secs.map(s=>!al||al.includes(s.x.id));
+    const c=per.reduce((p,v,i)=>p+(telt[i]?v:0),0),tot=al?secs.reduce((p,s,i)=>p+(telt[i]?s.qs.length:0),0):TOTAL;
+    const vrij=vgVrij(n);return {n,r,per,c,tot,telt,vrij,st:vrij?"vrij":r?((r.submitted||c>=tot)&&tot?"done":"draft"):"none"};});
+  const mee=rows.filter(r=>!r.vrij),vrijen=rows.filter(r=>r.vrij);
   const cnt=k=>rows.filter(r=>r.st===k).length;
   const k=$("#vg-kpis");k.textContent="";
   [["Compleet","done",cnt("done")],["Bezig","draft",cnt("draft")],["Nog niet gestart","",cnt("none")]].forEach(([l,d,v])=>k.append(el("div",{class:"kpi"},el("div",{class:"l"},el("i",{class:"dot "+d}),l),el("div",{class:"v"},String(v)))));
-  const all=rows.length*TOTAL;
-  k.append(el("div",{class:"kpi"},el("div",{class:"l"},"Totaal ingevuld"),el("div",{class:"v"},all?Math.round(rows.reduce((p,r)=>p+r.c,0)/all*100)+"%":"—")));
+  const all=mee.reduce((p,r)=>p+r.tot,0);
+  k.append(el("div",{class:"kpi"},el("div",{class:"l"},"Totaal ingevuld"),el("div",{class:"v"},all?Math.round(mee.reduce((p,r)=>p+r.c,0)/all*100)+"%":"—")));
   const f=$("#vg-filters");f.textContent="";
   [["all","Alle"],["none","Nog niet gestart"],["draft","Bezig"],["done","Compleet"],["minst","Minst ver eerst"]].forEach(([id,l])=>f.append(el("button",{class:"name",type:"button","aria-pressed":vgFilter===id?"true":"false",onclick:()=>{vgFilter=id;renderVoortgang();}},l)));
-  let list=rows;if(vgFilter==="minst")list=[...rows].sort((a,b)=>a.c-b.c);else if(vgFilter!=="all")list=rows.filter(r=>r.st===vgFilter);
+  let list=[...mee,...vrijen];if(vgFilter==="minst")list=[...[...mee].sort((a,b)=>(a.tot?a.c/a.tot:0)-(b.tot?b.c/b.tot:0)),...vrijen];else if(vgFilter!=="all")list=rows.filter(r=>r.st===vgFilter);
   const box=$("#vg-list");box.textContent="";box.style.setProperty("--vgn",String(Math.max(1,secs.length)));box.style.setProperty("--vgw",secs.length<=6?"62px":secs.length===7?"56px":"50px");
   box.append(el("div",{class:"vg-head"},el("span",{},"Naam"),el("span",{},"Status"),el("span",{},"Totaal"),
     el("span",{class:"vg-labhead"},...secs.map(s=>el("span",{},kort(s.x)))),el("span",{style:"text-align:right"},"Bijgewerkt")));
   if(!list.length)box.append(el("div",{class:"vg-row"},el("span",{class:"note",style:"grid-column:1/-1"},names.length?"Niemand met deze status.":"Nog geen namen.")));
-  list.forEach(r=>{const p=TOTAL?r.c/TOTAL:0;
+  list.forEach(r=>{const p=r.tot?r.c/r.tot:0;
+    if(r.vrij){box.append(el("div",{class:"vg-row vrij"},el("span",{class:"vg-name"},r.n),el("span",{class:"vg-st"},el("i",{class:"dot vrij"}),r.vrij),el("span",{class:"vg-vrij"},"Hoeft niet in te vullen, telt niet mee in de cijfers"),el("span",{class:"vg-when"},"—")));return;}
     box.append(el("div",{class:"vg-row"},el("span",{class:"vg-name"},r.n),
       el("span",{class:"vg-st"},el("i",{class:"dot "+(r.st==="none"?"":r.st)}),r.st==="done"?"Compleet":r.st==="draft"?"Bezig":"Nog niet gestart"),
       el("span",{class:"vg-tot"},el("span",{class:"vg-bar"+(r.st==="done"?" done":"")},el("i",{style:`width:${p*100}%`})),el("span",{class:"vg-num"},Math.round(p*100)+"%")),
       el("span",{class:"vg-labs"},...secs.map((s,i)=>{const v=r.per[i],t=s.qs.length;
+        if(!r.telt[i])return el("span",{class:"vg-lab leeg nvt","aria-label":`${s.x.short}: hoeft niet`},el("span",{},"n.v.t."));
         return el("span",{class:"vg-lab"+(v?"":" leeg"),"aria-label":`${s.x.short}: ${v} van ${t} beantwoord`},el("i",{style:`width:${v/t*100}%;background:${COLDARK[s.x.id]}`}),el("span",{},v+"/"+t),el("small",{},Math.round(v/t*100)+"%"));})),
       el("span",{class:"vg-when"},r.r&&r.r.updatedAt?new Date(r.r.updatedAt).toLocaleString("nl-NL",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"—")));});
   const key=$("#vg-key");key.textContent="";secs.forEach(s=>key.append(el("span",{},el("i",{style:`background:${COLDARK[s.x.id]}`}),s.x.short)));
